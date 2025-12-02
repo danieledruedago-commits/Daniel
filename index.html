@@ -1,0 +1,341 @@
+ <!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Video Games Topic Store</title>
+
+<!-- PALETA Y ESTILOS -->
+<style>
+:root {
+  --negro: #000;
+  --verde: #00ff66;
+  --gris: #111;
+  --gris2: #1e1e1e;
+}
+
+body {
+  font-family: system-ui;
+  background: var(--negro);
+  color: var(--verde);
+  margin: 0;
+  padding: 20px;
+  text-align: center;
+}
+
+h1 {
+  color: var(--verde);
+  text-shadow: 0 0 15px var(--verde);
+  margin-bottom: 10px;
+}
+
+/* SELECT CATEGORÍAS */
+#categoria {
+  margin: 15px 0;
+  padding: 10px;
+  background: var(--gris2);
+  color: var(--verde);
+  border: 1px solid var(--verde);
+  border-radius: 5px;
+}
+
+/* GRID PRODUCTOS */
+#productos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.producto {
+  background: var(--gris2);
+  border: 1px solid var(--verde);
+  border-radius: 8px;
+  box-shadow: 0 0 10px #00ff6644;
+  padding: 10px;
+}
+
+.producto img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.producto button {
+  width: 100%;
+  background: var(--verde);
+  color: var(--negro);
+  border: none;
+  padding: 10px;
+  margin-top: 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+/* CARRITO */
+.carrito {
+  background: var(--gris);
+  border: 1px solid var(--verde);
+  padding: 20px;
+  border-radius: 8px;
+  width: 360px;
+  margin: 40px auto;
+  box-shadow: 0 0 10px #00ff6644;
+  text-align: left;
+}
+
+.carrito h2 { text-align: center; }
+
+.carrito ul li {
+  margin: 6px 0;
+  display: flex;
+  justify-content: space-between;
+}
+
+.carrito button {
+  width: 100%;
+  background: var(--verde);
+  color: var(--negro);
+  border: none;
+  padding: 10px;
+  margin-top: 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.carrito .vaciar {
+  background: #ff0044;
+  color: white;
+}
+
+.total-box p { margin: 4px 0; }
+.total-box span { float: right; }
+
+#paypal-button-container {
+  margin-top: 15px;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>Video Games Topic Store</h1>
+
+<!-- FILTRO POR CATEGORÍA -->
+<select id="categoria">
+  <option value="todos">Todas las categorías</option>
+  <option value="consolas">Consolas</option>
+  <option value="pc">PC</option>
+  <option value="retro">Retro</option>
+  <option value="vr">Realidad Virtual</option>
+</select>
+
+<!-- CONTENEDOR DE PRODUCTOS -->
+<div id="productos"></div>
+
+<!-- CARRITO -->
+<div class="carrito">
+  <h2>🛒 Carrito (<span id="cantidad-carrito">0</span>)</h2>
+
+  <ul id="lista-carrito"></ul>
+
+  <div class="total-box">
+    <p>Subtotal: <span id="subtotal-text">$0.00</span></p>
+    <p>Impuestos (10%): <span id="impuestos-text">$0.00</span></p>
+    <p>Descuento (5%): <span id="descuento-text">$0.00</span></p>
+    <hr>
+    <p><strong>Total: <span id="total-text">$0.00</span></strong></p>
+  </div>
+
+  <button id="btn-vaciar">🧼 Vaciar Carrito</button>
+  <button id="btn-finalizar">✅ Finalizar Compra</button>
+
+  <!-- BOTÓN PAYPAL -->
+  <div id="paypal-button-container"></div>
+</div>
+
+<!-- PAYPAL SDK -->
+<script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD"></script>
+
+<script>
+/* ===========================
+   DATASET DE PRODUCTOS
+   =========================== */
+const productos = [
+  { id: 1, nombre: "XBOX ONE", precio: 25, categoria: "consolas", imagen: "https://i.blogs.es/ae6db3/xboxones003/1366_2000.jpg" },
+  { id: 2, nombre: "Switch 2", precio: 18, categoria: "consolas", imagen: "https://i.blogs.es/dc4b6a/nintendo-switch-2/1200_800.jpeg" },
+  { id: 3, nombre: "Pc Gamer", precio: 30, categoria: "pc", imagen: "https://i.blogs.es/ed843e/superpc-ap/1366_2000.jpeg" },
+  { id: 4, nombre: "Virtual Reality", precio: 18, categoria: "vr", imagen: "https://corizo.in/wp-content/uploads/2025/01/ar-vr-.jpg" },
+  { id: 5, nombre: "Play2/Retro", precio: 22, categoria: "retro", imagen: "https://sp-ao.shortpixel.ai/client/to_webp,q_glossy,ret_img,w_553,h_415/http://obsoletegamer.com/wp-content/uploads/2013/10/retro-nes-wallpapers-1024x768.png" }
+];
+
+/* Formateador currency */
+const format = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD"
+});
+
+/* ===========================
+   CARRITO CON MAP()
+   =========================== */
+let carrito = new Map();
+
+/* Recuperar del localStorage */
+if (localStorage.getItem("carrito")) {
+  carrito = new Map(JSON.parse(localStorage.getItem("carrito")));
+}
+
+/* ===========================
+   RENDER PRODUCTOS
+   =========================== */
+const contenedorProductos = document.getElementById("productos");
+const categoriaSelect = document.getElementById("categoria");
+
+function renderProductos() {
+  contenedorProductos.innerHTML = "";
+
+  const filtro = categoriaSelect.value;
+
+  const lista = productos.filter(
+    p => filtro === "todos" ? true : p.categoria === filtro
+  );
+
+  lista.forEach(prod => {
+    const div = document.createElement("div");
+    div.className = "producto";
+
+    div.innerHTML = `
+      <img src="${prod.imagen}" alt="${prod.nombre}">
+      <h3>${prod.nombre}</h3>
+      <p>${format.format(prod.precio)}</p>
+      <button data-id="${prod.id}">Agregar al carrito</button>
+    `;
+
+    contenedorProductos.appendChild(div);
+  });
+}
+
+categoriaSelect.addEventListener("change", renderProductos);
+
+/* ===========================
+   LÓGICA DEL CARRITO
+   =========================== */
+const listaCarrito = document.getElementById("lista-carrito");
+const cantidadCarrito = document.getElementById("cantidad-carrito");
+
+const subtotalText = document.getElementById("subtotal-text");
+const impuestosText = document.getElementById("impuestos-text");
+const descuentoText = document.getElementById("descuento-text");
+const totalText = document.getElementById("total-text");
+
+function guardarCarrito() {
+  localStorage.setItem("carrito", JSON.stringify([...carrito]));
+}
+
+function agregarAlCarrito(id) {
+  if (carrito.has(id)) {
+    carrito.get(id).cantidad++;
+  } else {
+    const prod = productos.find(x => x.id === id);
+    carrito.set(id, { ...prod, cantidad: 1 });
+  }
+  actualizarCarrito();
+}
+
+contenedorProductos.addEventListener("click", e => {
+  if (e.target.tagName === "BUTTON") {
+    agregarAlCarrito(parseInt(e.target.dataset.id));
+  }
+});
+
+/* ===========================
+   ACTUALIZACIÓN VISUAL
+   =========================== */
+function actualizarCarrito() {
+  listaCarrito.innerHTML = "";
+  let subtotal = 0;
+  let totalItems = 0;
+
+  carrito.forEach(item => {
+    const li = document.createElement("li");
+
+    li.innerHTML = `
+      ${item.nombre} x${item.cantidad} 
+      <span>${format.format(item.precio * item.cantidad)}</span>
+    `;
+
+    listaCarrito.appendChild(li);
+
+    subtotal += item.precio * item.cantidad;
+    totalItems += item.cantidad;
+  });
+
+  const impuestos = subtotal * 0.1;
+  const descuento = subtotal * 0.05;
+  const total = subtotal + impuestos - descuento;
+
+  subtotalText.textContent = format.format(subtotal);
+  impuestosText.textContent = format.format(impuestos);
+  descuentoText.textContent = format.format(descuento);
+  totalText.textContent = format.format(total);
+
+  cantidadCarrito.textContent = totalItems;
+
+  guardarCarrito();
+  renderPayPal(total);
+}
+
+/* ===========================
+   BOTONES
+   =========================== */
+document.getElementById("btn-vaciar").onclick = () => {
+  carrito.clear();
+  actualizarCarrito();
+};
+
+document.getElementById("btn-finalizar").onclick = () => {
+  if (carrito.size === 0) return alert("Tu carrito está vacío.");
+  alert("🎉 ¡Compra finalizada!");
+  carrito.clear();
+  actualizarCarrito();
+};
+
+/* ===========================
+   PAYPAL
+   =========================== */
+function renderPayPal(total) {
+  const cont = document.getElementById("paypal-button-container");
+  cont.innerHTML = "";
+
+  if (total <= 0) return;
+
+  paypal.Buttons({
+    createOrder: (data, actions) => {
+      return actions.order.create({
+        purchase_units: [{
+          amount: { value: total.toFixed(2) }
+        }]
+      });
+    },
+    onApprove: (data, actions) => {
+      return actions.order.capture().then(() => {
+        alert("Pago completado ✔");
+        carrito.clear();
+        actualizarCarrito();
+      });
+    }
+  }).render("#paypal-button-container");
+}
+
+/* ===========================
+   INICIO
+   =========================== */
+renderProductos();
+actualizarCarrito();
+</script>
+
+</body>
+</html>
